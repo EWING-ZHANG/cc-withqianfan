@@ -9,6 +9,7 @@ import { findFirstMatch, getBedrockInferenceProfiles } from './bedrock.js'
 import {
   ALL_MODEL_CONFIGS,
   CANONICAL_ID_TO_KEY,
+  QIANFAN_CODE_LATEST_CONFIG,
   type CanonicalModelId,
   type ModelKey,
 } from './configs.js'
@@ -25,9 +26,21 @@ const MODEL_KEYS = Object.keys(ALL_MODEL_CONFIGS) as ModelKey[]
 function getBuiltinModelStrings(provider: APIProvider): ModelStrings {
   const out = {} as ModelStrings
   for (const key of MODEL_KEYS) {
-    out[key] = ALL_MODEL_CONFIGS[key][provider]
+    // For qianfan provider, use firstParty values as fallback
+    // since qianfan models use the same canonical IDs
+    const providerKey = provider === 'qianfan' ? 'firstParty' : provider
+    out[key] = ALL_MODEL_CONFIGS[key][providerKey as keyof typeof ALL_MODEL_CONFIGS[key]]
   }
   return out
+}
+
+// For Qianfan, we need to return the qianfan-specific model ID
+function getQianfanModelStrings(): ModelStrings {
+  const builtin = getBuiltinModelStrings('qianfan')
+  // Override with qianfan-specific models if needed
+  // For now, we use the firstParty values since qianfan-code-latest
+  // is compatible with Anthropic's message API format
+  return builtin
 }
 
 async function getBedrockModelStrings(): Promise<ModelStrings> {
@@ -122,15 +135,21 @@ function initModelStrings(): void {
     return
   }
   // Initial with default values for non-Bedrock providers
-  if (getAPIProvider() !== 'bedrock') {
-    setModelStringsState(getBuiltinModelStrings(getAPIProvider()))
+  const provider = getAPIProvider()
+  if (provider !== 'bedrock' && provider !== 'qianfan') {
+    setModelStringsState(getBuiltinModelStrings(provider))
     return
   }
-  // On Bedrock, update model strings in the background without blocking.
+  // On Bedrock or Qianfan, update model strings in the background without blocking.
   // Don't set the state in this case so that we can use `sequential` on
   // `updateBedrockModelStrings` and check for existing state on multiple
   // calls.
-  void updateBedrockModelStrings()
+  if (provider === 'bedrock') {
+    void updateBedrockModelStrings()
+  } else if (provider === 'qianfan') {
+    // For Qianfan, use the qianfan-specific model strings
+    setModelStringsState(getQianfanModelStrings())
+  }
 }
 
 export function getModelStrings(): ModelStrings {
@@ -155,12 +174,16 @@ export async function ensureModelStringsInitialized(): Promise<void> {
     return
   }
 
-  // For non-Bedrock, initialize synchronously
-  if (getAPIProvider() !== 'bedrock') {
-    setModelStringsState(getBuiltinModelStrings(getAPIProvider()))
+  // For non-Bedrock/qianfan, initialize synchronously
+  const provider = getAPIProvider()
+  if (provider !== 'bedrock' && provider !== 'qianfan') {
+    setModelStringsState(getBuiltinModelStrings(provider))
     return
   }
 
   // For Bedrock, wait for the profile fetch
-  await updateBedrockModelStrings()
+  if (provider === 'bedrock') {
+    await updateBedrockModelStrings()
+  }
+  // For Qianfan, already initialized in initModelStrings()
 }

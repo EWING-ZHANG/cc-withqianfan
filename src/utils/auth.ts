@@ -15,6 +15,7 @@ import {
   getIsNonInteractiveSession,
   preferThirdPartyAuthentication,
 } from '../bootstrap/state.js'
+import { isQianfanProvider } from '../utils/model/providers.js'
 import {
   getMockSubscriptionType,
   shouldUseMockSubscription,
@@ -252,6 +253,14 @@ export function getAnthropicApiKeyWithSource(
   const apiKeyEnv = isRunningOnHomespace()
     ? undefined
     : process.env.ANTHROPIC_API_KEY
+
+  // For Qianfan provider, use QIANFAN_API_KEY if set
+  if (isQianfanProvider() && process.env.QIANFAN_API_KEY) {
+    return {
+      key: process.env.QIANFAN_API_KEY,
+      source: 'QIANFAN_API_KEY',
+    }
+  }
 
   // Always check for direct environment variable when the user ran claude --print.
   // This is useful for CI, etc.

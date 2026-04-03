@@ -152,6 +152,11 @@ export function getModelMaxOutputTokens(model: string): {
 } {
   let defaultTokens: number
   let upperLimit: number
+  const rawModel = model.toLowerCase()
+  const isQianfanCoding =
+    process.env.ANTHROPIC_BASE_URL?.includes(
+      'qianfan.baidubce.com/anthropic/coding',
+    ) ?? false
 
   if (process.env.USER_TYPE === 'ant') {
     const antModel = resolveAntModel(model.toLowerCase())
@@ -164,7 +169,10 @@ export function getModelMaxOutputTokens(model: string): {
 
   const m = getCanonicalName(model)
 
-  if (m.includes('opus-4-6')) {
+  if (isQianfanCoding && rawModel.includes('ernie-4.5-turbo')) {
+    defaultTokens = 12_288
+    upperLimit = 12_288
+  } else if (m.includes('opus-4-6')) {
     defaultTokens = 64_000
     upperLimit = 128_000
   } else if (m.includes('sonnet-4-6')) {
